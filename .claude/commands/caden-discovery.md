@@ -139,6 +139,13 @@ La corrida debe **sobrevivir a una interrupción** (cierre de sesión, error, co
 3. Al aprobar: confirma que el contrato quedó persistido en `010_discovery/contract/sprint_contract.md`,
    rellena en él la sección "Aprobación del contrato (gate P5)" (propuesto por / aprobado por / fecha,
    con marcas reales) y pon `phases["010_discovery"].status: "CONTRACT_APPROVED"`.
+   - **"Aprobado por" — identidad de fuente controlada, nunca de tu contexto (L-027, hermano de T-055):**
+     este gate es aprobación en lenguaje natural (no `/caden-approve`), pero el campo es **PII durable
+     y commiteada** igual que la firma del manifest. Derívalo de `git config`: lee `git config user.name`
+     y `git config user.email` y escribe `"<user.name> <<user.email>>"`; si falta alguno, el literal
+     **`"humano"`**. **Prohibido** tomar el nombre/correo del operador de tu contexto de conversación o
+     conocimiento (eso embebió el correo real en T-058). El timestamp ("propuesto por"/"fecha"), real
+     en UTC, nunca fabricado.
 
 ### 3. Planificación — invoca a B
 1. Invoca al subagente **`discovery-orchestrator`** pasándole el path del Sprint Contract y de
@@ -301,6 +308,16 @@ fase terminó en `IN_REWORK` o `HOLD`, **no llegas aquí** (esas ramas vuelven a
 **nunca commitees un draft o un manifest rechazado**. El otro disparador del motor es la re-firma del
 Modo Ajuste (`/caden-change`, `vN+1`); fuera de esos dos momentos, no hay commit autónomo.
 
+0. **Cierre del expediente (bookkeeping — ANTES del commit, T-059).** Deja **todo el estado escrito en
+   disco** para que el `git add -A` del paso 2 lo capture íntegro y el árbol quede **limpio** tras el
+   commit:
+   - Marca `updated_at` real en **ambos** estados (`harness-state.json` y
+     `010_discovery/execution-state.json`).
+   - Cierra la bitácora `project-progress.txt` con la **línea final** (`PHASE_COMPLETE`, veredicto, paths
+     de artefactos).
+   > **Eco S-034 / T-045b:** si escribes el cierre **después** del commit, la bitácora y el `updated_at`
+   > quedan colgando como `M` (hallazgo recurrente E1/E2, S-065/S-067). El commit del paso 2 debe ser la
+   > **última** escritura sobre el árbol versionado.
 1. **Lee `.caden/config.json`** (bloque `git`). Decide:
    - **Sin `.caden/config.json`**, o **`git.local_versioning == false`**, o **`git` ausente del PATH** →
      registra una nota en `project-progress.txt` ("versionado git omitido: <razón>") y **salta al paso 9**
@@ -314,7 +331,8 @@ Modo Ajuste (`/caden-change`, `vN+1`); fuera de esos dos momentos, no hay commit
      (toma `<version>` del `roadmap-manifest.json` y `<project>` de `harness-state.json`). El commit
      incluye el estado firme completo: `deliverables/`, `eval/`, `705_knowledge/`, `harness-state.json` y
      `010_discovery/execution-state.json`.
-   - Captura el hash corto (`git rev-parse --short HEAD`) y déjalo en la bitácora.
+   - Captura el hash corto (`git rev-parse --short HEAD`) **para el reporte al humano** (paso 9); **no lo
+     reescribas en la bitácora versionada** (eso re-ensuciaría el árbol, T-059).
 3. **Push (opt-in)** — solo si **`git.push == true`**:
    - Verifica que exista `origin` (`git remote get-url origin`). Si **falta** → nota ("push activado pero
      sin remoto; commit queda local") y salta a 4 (no bloquees).
@@ -323,16 +341,23 @@ Modo Ajuste (`/caden-change`, `vN+1`); fuera de esos dos momentos, no hay commit
      al humano (sugiere revisar el credential helper: `gh auth login` / Git Credential Manager / SSH) y
      registra la nota en la bitácora. El push no es condición de `PHASE_COMPLETE`.
    - Si `git.push == false`, no hagas push (versionado solo local).
-4. **Traza:** añade a `project-progress.txt` una línea con el resultado (hash del commit + estado del push:
-   `pushed` / `local-only: <razón>` / `omitido: <razón>`) y marca `updated_at`.
+4. **Traza (sin re-ensuciar el árbol — T-059):** el resultado del versionado (hash del commit + estado
+   del push: `pushed` / `local-only: <razón>` / `omitido: <razón>`) es **metadato post-commit**: va al
+   **reporte al humano** (paso 9), **no** lo escribas de vuelta en `project-progress.txt` ni en
+   `execution-state.json` (ya cerrados en el paso 0 y commiteados). El hash es recuperable con `git log`.
+   **Excepción:** si el versionado se **omitió** (paso 1: sin config / `local_versioning=false` / sin
+   git), no hubo commit que ensucie — registra esa nota en `project-progress.txt` con normalidad.
 
 > **Credenciales (sin secretos).** El push usa el credential helper **ambiental** ya configurado en la
 > máquina; el motor **no** guarda ni pide tokens. **Nunca** uses `--force` ni reescribas el historial.
+> Tras el commit del paso 2, el árbol queda **limpio** (`git status` sin `M`): el hash/push del paso 4 no
+> vuelven al disco versionado (T-059).
 
 ### 9. Cierre
 Reporta al humano: estado final de la fase, paths de los artefactos producidos
 (`deliverables/`, `eval/`, `705_knowledge/`), el veredicto y el **resultado del versionado** (commit local
-y, si aplica, push). Cierra la bitácora `project-progress.txt` y marca `updated_at` en ambos estados.
++ hash y, si aplica, push). **La bitácora y el `updated_at` ya quedaron cerrados y commiteados en el paso
+8.0** (T-059): **no los reescribas aquí** — el árbol debe quedar limpio tras el commit.
 
 **Handoff accionable al Arnés 2 (DA-8, D-028).** Solo si la fase quedó `PHASE_COMPLETE`: indícale al
 humano el **siguiente paso concreto** — *"Discovery cerró. Para continuar con la **Arquitectura**:

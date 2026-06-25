@@ -72,7 +72,8 @@ bloques, en orden; cada uno deja evidencia **real** (nunca fabricada, L-009) en 
    lo aplicable (E4).
 2. **Manifiestos base** (espec C-10 abajo): `pyproject.toml` (+ `uv`), `package.json`, `tsconfig.json`,
    `docker-compose.yml`, **Alembic** (estructura + `env.py` apuntando a la URL por `pydantic-settings`),
-   `.env.example`, y las entradas de `.gitignore` que falten. Genera **solo los del stack efectivo**
+   `.env.example`, y el **`.gitignore` completo** (enumeración explícita abajo en C-10, incluidos los
+   **artefactos de build** — T-057). Genera **solo los del stack efectivo**
    (un proyecto sin Redis no recibe el servicio Redis; lo no aplicable va a `dropped[]`).
 3. **Instalación de dependencias** del stack efectivo con **lockfiles commiteables**: backend con
    `uv sync` (o `uv add` de las deps del `effective_stack`), frontend con `npm install`/`pnpm install`.
@@ -130,6 +131,19 @@ manifiesto (solo si aplica, E4):
   (sin secretos en el código); **sin** migraciones de negocio (scaffold vacío).
 - **`.env.example`** — variables de entorno declaradas (DB URL, secretos JWT, etc.) **sin valores
   reales**; el `.env` real va a `.gitignore` (no lo crees con secretos).
+- **`.gitignore`** — **enumera explícitamente** los patrones del stack efectivo; **no improvises ni
+  dejes fuera los artefactos de build** (T-057: `frontend/tsconfig.tsbuildinfo` se coló al árbol
+  versionado por un `.gitignore` incompleto). Cubre, **solo si el stack efectivo lo incluye** (E4):
+  - **Secretos / entorno:** `.env`, `.env.*` (excepto `!.env.example`).
+  - **Python:** `__pycache__/`, `*.py[cod]`, `.venv/`, `.mypy_cache/`, `.ruff_cache/`, `.pytest_cache/`,
+    `*.egg-info/`, `dist/`, `build/`.
+  - **Node / Next / TS:** `node_modules/`, `.next/`, `out/`, `dist/`, `build/`, **`*.tsbuildinfo`**
+    (incluye `tsconfig.tsbuildinfo`), `coverage/`, `.turbo/`, `playwright-report/`, `test-results/`.
+  - **Tooling / SO:** `.DS_Store`, `*.log`, `.cache/`.
+  > **Regla (T-057):** todo lo que el laboratorio **genere al compilar/instalar** (no fuente, no
+  > lockfile) debe quedar ignorado. Tras el paso 5 (demostrar arranque/compilación) **verifica con
+  > `git status`** que ningún artefacto de build quedó como `untracked` por escapar al `.gitignore`; si
+  > alguno se cuela, **amplía el patrón** (no lo borres por proyecto) y déjalo anotado en §2 del reporte.
 
 ## Modo Ajuste (new_mold) — provisionar solo lo nuevo, sin reconstruir
 Cuando A te invoca en **modo Ajuste / new_mold** (Validación de Impacto, D-035), el laboratorio **ya

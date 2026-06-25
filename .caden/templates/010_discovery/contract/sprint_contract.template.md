@@ -66,7 +66,7 @@ Riesgos:
 
 Aprobación del contrato (gate P5):
   - Propuesto por A   : <iso8601>
-  - Aprobado por      : <nombre / rol del humano>
+  - Aprobado por      : <git config user.name + user.email, formato "Nombre <correo>"; "humano" si git sin configurar. NUNCA de tu contexto/conocimiento del operador — L-027/T-058>
   - Fecha aprobación  : <iso8601>
 
 Próxima acción: A invoca a B (discovery-orchestrator) y luego a behavior-questioner con el scope.md

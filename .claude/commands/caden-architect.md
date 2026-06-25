@@ -174,6 +174,12 @@ nunca desde cero**.
    `architecture-manifest.json` en el paso 5). No spawnees nada hasta tener el "sí".
 3. Al aprobar: rellena en el contrato la sección "Aprobación del contrato (gate de arranque P5)" (con
    marcas reales) y pon `phases["020_architecture"].status: "CONTRACT_APPROVED"`.
+   - **"Aprobado por" — identidad de fuente controlada, nunca de tu contexto (L-027, hermano de T-055):**
+     este gate es aprobación en lenguaje natural (no `/caden-approve`), pero el campo es **PII durable
+     y commiteada** igual que la firma del manifest. Derívalo de `git config`: lee `git config user.name`
+     y `git config user.email` y escribe `"<user.name> <<user.email>>"`; si falta alguno, el literal
+     **`"humano"`**. **Prohibido** tomar el nombre/correo del operador de tu contexto de conversación o
+     conocimiento (eso embebió el correo real en T-058). El timestamp, real en UTC, nunca fabricado.
 
 ### 3. Planificación — invoca a B
 1. Invoca al subagente **`architecture-orchestrator`** pasándole el path del Sprint Contract, del
@@ -384,18 +390,24 @@ el **último acto del playbook**: el `git add -A` captura el bookkeeping del pas
    ausente del PATH → nota en la bitácora ("versionado git omitido: <razón>") y pasa al reporte (5).
 2. **Commit local:** `git add -A`; si no hay cambios, regístralo y salta a 4; `git commit -m
    "caden(020_architecture): PHASE_COMPLETE — architecture-manifest v<version> de <project>"`. Captura
-   el hash corto y déjalo en la bitácora.
+   el hash corto **para el reporte al humano** (paso 5); **no lo reescribas en la bitácora versionada**
+   (re-ensuciaría el árbol, T-059).
 3. **Push (opt-in)** — solo si `git.push == true`: verifica `origin` (si falta → nota y salta);
    `git push -u origin <git.branch>` (por defecto `main`); **si falla, reintenta 1×**; si vuelve a
    fallar → **no bloquees**: commit queda local + aviso (sugiere `gh auth login`/GCM/SSH).
-4. **Traza:** línea en la bitácora con el resultado (hash + `pushed`/`local-only`/`omitido`) y
-   `updated_at` real.
+4. **Traza (sin re-ensuciar el árbol — T-059):** el resultado del versionado (hash corto +
+   `pushed`/`local-only`/`omitido`) es **metadato post-commit**: va al **reporte al humano** (paso 5),
+   **no** lo escribas de vuelta en archivos versionados (`project-progress.txt`, `execution-state.json`).
+   El `updated_at` y la **línea de cierre `PHASE_COMPLETE`** ya quedaron escritos y commiteados en el
+   paso 8; **no los reescribas aquí**. El hash siempre es recuperable con `git log`. Objetivo: tras el
+   commit del paso 2 el árbol queda **limpio** (`git status` sin `M`), no con la bitácora colgando.
 5. **Reporte al humano:** estado final de la fase, paths de los artefactos (`deliverables/`, `eval/`,
-   **scaffold en la raíz**, `705_knowledge/`), el veredicto y el resultado del versionado. Notifica el
-   **handoff al Arnés 3** (Contract & Mold).
-> **Credenciales (sin secretos):** credential helper ambiental; **nunca** `--force`. La traza del paso 4
-> (hash/push) y esta línea de reporte son la **única** escritura que queda tras el commit; es aceptable
-> (metadato del propio versionado), no contenido del laboratorio.
+   **scaffold en la raíz**, `705_knowledge/`), el veredicto y el **resultado del versionado** (hash +
+   `pushed`/`local-only`). Notifica el **handoff al Arnés 3** (Contract & Mold).
+> **Credenciales (sin secretos):** credential helper ambiental; **nunca** `--force`. **El commit del
+> paso 2 es la última escritura sobre el árbol versionado** (T-059): el hash/push del paso 4 son metadato
+> que no vuelve al disco versionado, así que la fase cierra con el árbol **limpio** (sin la bitácora ni el
+> `execution-state` colgando como `M`).
 
 ## Modo Ajuste (Validación de Impacto) — protocolo §11 (DA-6, D-035)
 Entras aquí cuando el **paso 1.2** detectó `roadmap.version > architecture-manifest.based_on_roadmap.version`:
