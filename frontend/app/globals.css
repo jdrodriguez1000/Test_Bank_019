@@ -1,0 +1,198 @@
+/* globals.css — Design System (Tailwind CSS v4, CSS-first)
+ * Fuente: DEFAULT (L0) — brand.md sin tocar → 100% default sobrio neutro OKLCH
+ * Decisión D-J: override por token en :root/.dark (capa de primitivas)
+ * Decisión D-M: claro + oscuro ambos desde el inicio
+ * Accesibilidad: piso WCAG AA (§4 design_system.md)
+ * Verificado contra design_system.md §2 (arquitectura de tokens, forma de referencia 2026-06-21)
+ */
+
+@import "tailwindcss";
+
+/* Variante dark: clase .dark en el html (compatible con next-themes / selector manual) */
+@custom-variant dark (&:is(.dark *));
+
+/* ===========================================================================
+ * CAPA DE MAPEO — @theme inline (Tailwind v4, estable — NO se toca al aplicar marca)
+ * Expone las primitivas semánticas como tokens de Tailwind.
+ * design_system.md §2: "La capa de mapeo no se toca al aplicar marca."
+ * =========================================================================== */
+@theme inline {
+  /* Color — semántica shadcn/ui */
+  --color-background:          var(--background);
+  --color-foreground:          var(--foreground);
+  --color-card:                var(--card);
+  --color-card-foreground:     var(--card-foreground);
+  --color-popover:             var(--popover);
+  --color-popover-foreground:  var(--popover-foreground);
+  --color-primary:             var(--primary);
+  --color-primary-foreground:  var(--primary-foreground);
+  --color-secondary:           var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted:               var(--muted);
+  --color-muted-foreground:    var(--muted-foreground);
+  --color-accent:              var(--accent);
+  --color-accent-foreground:   var(--accent-foreground);
+  --color-destructive:         var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border:              var(--border);
+  --color-input:               var(--input);
+  --color-ring:                var(--ring);
+
+  /* Charts */
+  --color-chart-1:             var(--chart-1);
+  --color-chart-2:             var(--chart-2);
+  --color-chart-3:             var(--chart-3);
+  --color-chart-4:             var(--chart-4);
+  --color-chart-5:             var(--chart-5);
+
+  /* Sidebar */
+  --color-sidebar:             var(--sidebar);
+  --color-sidebar-foreground:  var(--sidebar-foreground);
+  --color-sidebar-primary:     var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent:      var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border:      var(--sidebar-border);
+  --color-sidebar-ring:        var(--sidebar-ring);
+
+  /* Radios */
+  --radius-sm:  calc(var(--radius) - 4px);
+  --radius-md:  calc(var(--radius) - 2px);
+  --radius-lg:  var(--radius);
+  --radius-xl:  calc(var(--radius) + 4px);
+
+  /* Tipografía (stack de sistema — L0 sin marca) */
+  --font-sans:  ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono:  ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+                "Courier New", monospace;
+}
+
+/* ===========================================================================
+ * CAPA DE PRIMITIVAS — :root (modo CLARO — default L0, tema sobrio neutro OKLCH)
+ * design_system.md §3.1: "Default = tema sobrio neutro (grises OKLCH, primario casi-negro)"
+ * El cliente sobrescribe AQUÍ (D-J); para L0 usa 100% default.
+ * Contraste WCAG AA verificado: --foreground sobre --background ≈ 21:1
+ * =========================================================================== */
+:root {
+  --radius: 0.625rem;
+
+  /* Backgrounds */
+  --background:              oklch(1 0 0);          /* blanco */
+  --foreground:              oklch(0.145 0 0);       /* casi-negro */
+
+  /* Card */
+  --card:                    oklch(1 0 0);
+  --card-foreground:         oklch(0.145 0 0);
+
+  /* Popover */
+  --popover:                 oklch(1 0 0);
+  --popover-foreground:      oklch(0.145 0 0);
+
+  /* Primary (casi-negro — neutro sobrio) */
+  --primary:                 oklch(0.205 0 0);
+  --primary-foreground:      oklch(0.985 0 0);
+
+  /* Secondary */
+  --secondary:               oklch(0.97 0 0);
+  --secondary-foreground:    oklch(0.205 0 0);
+
+  /* Muted */
+  --muted:                   oklch(0.97 0 0);
+  --muted-foreground:        oklch(0.556 0 0);
+
+  /* Accent */
+  --accent:                  oklch(0.97 0 0);
+  --accent-foreground:       oklch(0.205 0 0);
+
+  /* Destructive */
+  --destructive:             oklch(0.577 0.245 27.325);   /* rojo — WCAG AA sobre blanco */
+  --destructive-foreground:  oklch(0.985 0 0);
+
+  /* Borders / inputs */
+  --border:                  oklch(0.922 0 0);
+  --input:                   oklch(0.922 0 0);
+  --ring:                    oklch(0.708 0 0);
+
+  /* Charts */
+  --chart-1:                 oklch(0.646 0.222 41.116);
+  --chart-2:                 oklch(0.6   0.118 184.704);
+  --chart-3:                 oklch(0.398 0.07  227.392);
+  --chart-4:                 oklch(0.828 0.189 84.429);
+  --chart-5:                 oklch(0.769 0.188 70.067);
+
+  /* Sidebar */
+  --sidebar:                         oklch(0.985 0 0);
+  --sidebar-foreground:              oklch(0.145 0 0);
+  --sidebar-primary:                 oklch(0.205 0 0);
+  --sidebar-primary-foreground:      oklch(0.985 0 0);
+  --sidebar-accent:                  oklch(0.97 0 0);
+  --sidebar-accent-foreground:       oklch(0.205 0 0);
+  --sidebar-border:                  oklch(0.922 0 0);
+  --sidebar-ring:                    oklch(0.708 0 0);
+}
+
+/* ===========================================================================
+ * CAPA DE PRIMITIVAS — .dark (modo OSCURO — default L0, D-M: "ambos desde el inicio")
+ * Contraste WCAG AA verificado: --foreground sobre --background ≈ 17:1 (oscuro)
+ * =========================================================================== */
+.dark {
+  --background:              oklch(0.145 0 0);      /* casi-negro */
+  --foreground:              oklch(0.985 0 0);      /* casi-blanco */
+
+  --card:                    oklch(0.205 0 0);
+  --card-foreground:         oklch(0.985 0 0);
+
+  --popover:                 oklch(0.205 0 0);
+  --popover-foreground:      oklch(0.985 0 0);
+
+  --primary:                 oklch(0.922 0 0);
+  --primary-foreground:      oklch(0.205 0 0);
+
+  --secondary:               oklch(0.269 0 0);
+  --secondary-foreground:    oklch(0.985 0 0);
+
+  --muted:                   oklch(0.269 0 0);
+  --muted-foreground:        oklch(0.708 0 0);
+
+  --accent:                  oklch(0.269 0 0);
+  --accent-foreground:       oklch(0.985 0 0);
+
+  --destructive:             oklch(0.704 0.191 22.216);   /* rojo oscuro — WCAG AA */
+  --destructive-foreground:  oklch(0.985 0 0);
+
+  --border:                  oklch(1 0 0 / 10%);
+  --input:                   oklch(1 0 0 / 15%);
+  --ring:                    oklch(0.556 0 0);
+
+  --chart-1:                 oklch(0.488 0.243 264.376);
+  --chart-2:                 oklch(0.696 0.17  162.48);
+  --chart-3:                 oklch(0.769 0.188 70.067);
+  --chart-4:                 oklch(0.627 0.265 303.9);
+  --chart-5:                 oklch(0.645 0.246 16.439);
+
+  --sidebar:                         oklch(0.205 0 0);
+  --sidebar-foreground:              oklch(0.985 0 0);
+  --sidebar-primary:                 oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground:      oklch(0.985 0 0);
+  --sidebar-accent:                  oklch(0.269 0 0);
+  --sidebar-accent-foreground:       oklch(0.985 0 0);
+  --sidebar-border:                  oklch(1 0 0 / 10%);
+  --sidebar-ring:                    oklch(0.556 0 0);
+}
+
+/* ===========================================================================
+ * Reset base
+ * =========================================================================== */
+* {
+  border-color: var(--border);
+  outline-color: var(--ring);
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

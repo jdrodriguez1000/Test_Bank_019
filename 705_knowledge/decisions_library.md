@@ -12,6 +12,9 @@
 | DL-003 | `010_discovery` | Baja/mudanza/cambio de apartamento cancela las reservas a futuro y libera franjas; nunca se arrastran entre apartamentos | FIRME |
 | DL-004 | `010_discovery` | La identidad de reserva y de topes es el **apartamento**, no la persona | FIRME |
 | DL-005 | `010_discovery` | Cancelación y transición a COMPLETADA se modelan como una sola slice (stab-04) por compartir ciclo de vida | FIRME |
+| DL-006 | `020_architecture` | Autenticación = JWT propio del backend con factor de acceso magic-link/OTP (sin contraseña); proveedor gestionado descartado | FIRME |
+| DL-007 | `020_architecture` | Configuración efectiva: estilo Clean/Hexagonal 4 capas **estricto**, ORM **estricto**, topología **plana**; RLS de Postgres rechazado (scoping de filas en el repositorio) | FIRME |
+| DL-008 | `020_architecture` | Stack efectivo recorta 6 piezas no usadas (pagos+webhook, pgvector, FTS, redis, arq/celery, sentry); correo real y background-jobs **diferidos** a evol-03 (solo puerto de notificación abstracto) | FIRME |
 
 ---
 
@@ -44,3 +47,21 @@
 **Contexto:** Decisión de slicing del epic-slicer al triturar la Épica "reglas de reserva".
 **Decisión:** La cancelación (hasta el día anterior; mismo día no) y la transición automática a COMPLETADA al pasar el bloque se modelan juntas en `stab-04` por compartir el mismo ciclo de vida de la reserva (MECE: un solo concern de "ciclo de vida").
 **Consecuencias:** `stab-04` cubre ambos disparadores; `evol-04` (historial) depende de las COMPLETADAS persistidas aquí.
+
+## DL-006 — Autenticación: JWT propio + magic-link/OTP
+**Fase:** `020_architecture` · **Fecha:** 2026-06-25T22:56:08Z · **Estado:** FIRME
+**Contexto:** Decisión abierta D-A del `architecture-adapter`, cerrada por el cliente en el gate de decisión (CP-01g). El factor de login (DEC-01) venía UNRESOLVED del 010.
+**Decisión:** Auth = **JWT emitido por el propio backend** (`jwt_backend`), con factor de acceso **magic-link / OTP** (sin contraseña persistida). Se descartó proveedor gestionado (Auth.js / managed). El puerto de identidad vive en `domain`; rol/scope vía `Depends()` en application/interface.
+**Consecuencias:** Aterriza en el wiring de los Arneses 030/050. Acopla con la identidad por apartamento ([[DL-004]]).
+
+## DL-007 — Estilo estricto, ORM estricto, topología plana; RLS rechazado
+**Fase:** `020_architecture` · **Fecha:** 2026-06-25T22:56:08Z · **Estado:** FIRME
+**Contexto:** Decisiones D-G (orm_mode), D-N (topology) y ESC-1 (RLS) del adapter, cerradas en CP-01g.
+**Decisión:** Clean/Hexagonal de **4 capas estricto** (domain puro, sin frameworks); **ORM estricto** (mapeo explícito, dominio en dataclasses); **topología plana** (`src/{capas}`, sin módulos) por no haber señales de partición; **RLS de Postgres rechazado** — el scoping de filas por apartamento se resuelve en el repositorio, no en la base. Sin escapes del estilo.
+**Consecuencias:** Define las 4 reglas del policía import-linter (la disciplina de capas es verificable y bloquea el build, ver [[LL-002]]).
+
+## DL-008 — Recorte del stack efectivo y diferidos a evol-03
+**Fase:** `020_architecture` · **Fecha:** 2026-06-25T22:53:42Z · **Estado:** FIRME
+**Contexto:** El `architecture-adapter` ajustó la base del stack al alcance real del roadmap (E4: no fabricar lo que no se usa).
+**Decisión:** Se **descartan** 6 piezas sin demanda en el roadmap (pagos+webhook, pgvector, full-text-search, redis, arq/celery, sentry). Correo (proveedor real) y background-jobs quedan **diferidos** a la slice `evol-03`: hoy solo se prevé un **puerto de notificación abstracto** (DEC-02), el adaptador real se construye al planificar evol-03.
+**Consecuencias:** El scaffold queda intencionalmente vacío de esas piezas; los vectores de seguridad 2-6 quedan `verified=false` hasta tener código real (Arneses 030/050).

@@ -1,0 +1,130 @@
+{
+  "_comment": "Estado TACTICO de EJECUCION del arnes 020 (instancia de runtime, plano de operacion L-001). A persiste los checkpoints; B aporta el orchestration_plan. DOBLE GATE (DA-4): gate de decision NL (CP-01g) antes de andamiar + gate de firma (/caden-approve) en CP-04.",
+  "schema_version": "0.1",
+  "phase": "020_architecture",
+  "mode": "CONTINUACION",
+  "_mode_enum": ["INICIO", "AJUSTE", "CONTINUACION"],
+  "execution_status": "EXECUTION_COMPLETE",
+  "_execution_status_enum": ["NOT_STARTED", "PLANNING", "EXECUTING", "EXECUTION_COMPLETE"],
+  "based_on_roadmap": {
+    "_comment": "El INSUMO del 020: el roadmap-manifest.json FIRMADO por el 010 (seam 010->020). version/sha256 atan la arquitectura al roadmap firmado.",
+    "version": 1,
+    "sha256": "d232d5b3eb7e6faa0633eb9d3e7b69a01f80e5be61fc38bf4d8a0bba1c601d03"
+  },
+  "orchestration_plan": {
+    "_comment": "Devuelto por B (architecture-orchestrator). Lista ordenada de workers — secuencial. Los workers del 020 EJECUTAN (D-031).",
+    "workers": [
+      {
+        "worker": "architecture-adapter",
+        "order": 1,
+        "inputs": [
+          "010_discovery/deliverables/roadmap-manifest.json",
+          "010_discovery/deliverables/slices/*.md",
+          "900_documents/architecture/stack_tec.md",
+          "900_documents/architecture/architecture_style.md",
+          "900_documents/architecture/design_system.md",
+          "900_documents/brand.md"
+        ],
+        "expected_output": "020_architecture/deliverables/effective_config.md"
+      },
+      {
+        "worker": "scaffold-builder",
+        "order": 2,
+        "inputs": ["020_architecture/deliverables/effective_config.md (firmado en CP-01g)"],
+        "expected_output": "scaffold en la raíz + 020_architecture/deliverables/scaffold_report.md"
+      },
+      {
+        "worker": "governance-weaver",
+        "order": 3,
+        "inputs": [
+          "scaffold en la raíz",
+          "020_architecture/deliverables/effective_config.md",
+          "020_architecture/deliverables/scaffold_report.md",
+          "900_documents/architecture/architecture_style.md"
+        ],
+        "expected_output": "policía + seguridad + CI + .clinerules + 020_architecture/deliverables/policy_verification.md"
+      }
+    ],
+    "notes": "Modo INICIO — cadena secuencial. Gate de decisión CP-01g entre order 1 y 2 (lo opera A con el humano)."
+  },
+  "checkpoints": {
+    "CP-00": { "reached": true, "roadmap_sha256": "d232d5b3eb7e6faa0633eb9d3e7b69a01f80e5be61fc38bf4d8a0bba1c601d03", "roadmap_version": 1, "mode": "INICIO" },
+    "CP-01": { "reached": true, "effective_config_path": "020_architecture/deliverables/effective_config.md", "open_decisions": ["D-A:auth", "D-G:orm_mode", "D-N:topology", "D-C:stack_edge", "ESC-1:rls", "DEC-01:login_factor(UNRESOLVED)", "DEC-02:evol-03_channel(diferido)"] },
+    "CP-01g": { "reached": true, "decisions_closed": { "auth": "jwt_backend", "login_factor": "magic_link_otp", "orm_mode": "estricto", "topology": "plano", "stack_edge_optin": [], "escapes": [], "deferred": ["DEC-02:canal de notificación de evol-03 (slice diferida; puerto previsto, adaptador real al planificar evol-03)"] }, "approved_in_nl_at": "2026-06-25T22:56:08Z" },
+    "CP-02": { "reached": true, "scaffold_report_path": "020_architecture/deliverables/scaffold_report.md", "scaffold_inventory": [
+      "backend/src/__init__.py", "backend/src/domain/__init__.py", "backend/src/domain/ports/__init__.py", "backend/src/domain/ports/identity.py", "backend/src/domain/ports/notification.py", "backend/src/application/__init__.py", "backend/src/infrastructure/__init__.py", "backend/src/infrastructure/settings.py", "backend/src/interface/__init__.py", "backend/src/interface/main.py", "backend/tests/__init__.py", "backend/alembic/versions/.gitkeep", "backend/alembic/env.py", "backend/alembic/script.py.mako", "backend/alembic.ini", "backend/pyproject.toml", "backend/uv.lock", "backend/.python-version", "backend/Dockerfile", "backend/README.md", "frontend/app/layout.tsx", "frontend/app/page.tsx", "frontend/app/globals.css", "frontend/src/features/calendario/.gitkeep", "frontend/src/features/reserva/.gitkeep", "frontend/src/features/mis-reservas/.gitkeep", "frontend/src/features/admin/.gitkeep", "frontend/src/components/ui/.gitkeep", "frontend/src/lib/query-client.ts", "frontend/src/lib/http-client.ts", "frontend/package.json", "frontend/package-lock.json", "frontend/tsconfig.json", "frontend/postcss.config.mjs", "frontend/next.config.ts", "frontend/.dependency-cruiser.cjs", "docker-compose.yml", ".env.example", ".gitignore"
+    ], "env_boots": true, "env_boots_note": "FastAPI importa/compila (CPython 3.13.5), uvicorn 0.49.0, ruff limpio, tsc --noEmit + next build OK, docker compose config OK. NOTED: CVE moderate en postcss 8.4.31 bundleado por Next.js 15.5.19 (no afecta runtime; delegado al job CI security)." },
+    "CP-03": { "reached": true, "manifest_path": "020_architecture/deliverables/architecture-manifest.json", "policy_verification_path": "020_architecture/deliverables/policy_verification.md", "manifest_sha256": "7a3cf90e545100761a094ea224a96dd7ba8a20167e656bff3884e969af7fae9b" },
+    "CP-03r": { "reached": false, "requested_adjustments": [], "reworked_workers": [] },
+    "CP-04": { "reached": true, "approved_at": "2026-06-26T03:52:21Z" }
+  },
+  "decisions_closed": {
+    "_comment": "Lo cerrado en el gate de decision CP-01g. Inerte (null) hasta que el humano lo cierre.",
+    "auth": "jwt_backend",
+    "login_factor": "magic_link_otp",
+    "_auth_enum": ["jwt_backend", "authjs", "managed:<provider>"],
+    "orm_mode": "estricto",
+    "_orm_mode_enum": ["estricto", "orm_relaxed"],
+    "topology": "plano",
+    "_topology_enum": ["plano", "modular"],
+    "stack_edge_optin": [],
+    "escapes": [],
+    "deferred": ["DEC-02:canal de notificación de evol-03 (diferido)"]
+  },
+  "rework_loop": {
+    "_comment": "Protocolo de rechazo (reusa D-021). REJECTED tecnico -> IN_REWORK, re-invoca SOLO los failed_workers[]. Tope max_iterations -> HOLD + escalations[].",
+    "iterations": 1,
+    "max_iterations": 2,
+    "history": [
+      {
+        "iteration": 1,
+        "verdict_ref": "020_architecture/eval/verdict.json",
+        "failed_workers": ["governance-weaver"],
+        "veto": "D2",
+        "veto_reason": "Policía de capas INERTE: contratos import-linter 1 (layers) y 2 (domain puro) comentados en backend/pyproject.toml; lint-imports da exit 0 con la violación domain→infrastructure inyectada. policy_verification.md mostró capturas no reproducibles contra el disco.",
+        "reworked_workers": ["governance-weaver"],
+        "requested_at": "2026-06-26T03:24:31Z"
+      }
+    ]
+  },
+  "change_request": {
+    "_comment": "Modo Ajuste (DA-6). En Modo Inicio queda inerte (active=false).",
+    "active": false,
+    "trigger_roadmap_version": null,
+    "strategy": null,
+    "impact_report_path": null,
+    "added": [],
+    "unchanged": [],
+    "requested_at": null
+  },
+  "timing": {
+    "_comment": "Registro de tiempos REALES (T-019/T-022). per_worker mide SOLO computo; la espera humana va en human_interactions[].",
+    "started_at": "2026-06-25T22:46:45Z",
+    "completed_at": "2026-06-26T03:19:48Z",
+    "per_worker": [
+      { "agent": "architecture-orchestrator", "started_at": "2026-06-25T22:48:39Z", "ended_at": "2026-06-25T22:49:54Z" },
+      { "agent": "architecture-adapter", "started_at": "2026-06-25T22:49:54Z", "ended_at": "2026-06-25T22:53:42Z" },
+      { "agent": "scaffold-builder", "started_at": "2026-06-25T22:56:08Z", "ended_at": "2026-06-25T23:08:35Z" },
+      { "agent": "governance-weaver", "started_at": "2026-06-25T23:08:35Z", "ended_at": "2026-06-25T23:22:20Z" },
+      { "agent": "architecture-evaluator", "started_at": "2026-06-26T03:19:48Z", "ended_at": "2026-06-26T03:24:31Z" }
+    ],
+    "human_interactions": [
+      { "context": "startup_gate_P5", "started_at": "2026-06-25T22:46:45Z", "ended_at": "2026-06-25T22:48:39Z" },
+      { "context": "decision_gate", "started_at": "2026-06-25T22:53:42Z", "ended_at": "2026-06-25T22:56:08Z" },
+      { "context": "sign_gate", "started_at": "2026-06-25T23:22:20Z", "ended_at": "2026-06-26T03:18:53Z" }
+    ]
+  },
+  "durability": {
+    "_comment": "Durabilidad y reanudacion (E2/E5/E10-B). last_checkpoint es el punto seguro desde el que /caden-continue reanuda.",
+    "resumptions": [
+      { "resumed_at": "2026-06-26T03:50:49Z", "from_checkpoint": "CP-03", "trigger": "reentrada", "note": "IN_REWORK: rework it.1 (governance-weaver) completado en sesion previa; reanudo en el paso 5 (re-presento draft corregido y reabro gate de firma). No re-invoco workers ni a C." }
+    ],
+    "context_resets": 0,
+    "suspensions": [],
+    "restarts": 0
+  },
+  "last_checkpoint": "CP-04",
+  "sprint_contract_path": "020_architecture/contract/sprint_contract.md",
+  "project_progress_path": "020_architecture/project-progress.txt",
+  "updated_at": "2026-06-26T03:58:13Z"
+}

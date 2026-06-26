@@ -1,0 +1,288 @@
+# .clinerules — Manual de agente para los Arneses 030-060
+# Proyecto: Reservas Sala Comunitaria
+# Producido por: governance-weaver (Arnés 020, CP-03)
+# Scope: disciplina de capas + estilo + seguridad + enforcement del policía y CI
+
+> Este archivo es el contrato de comportamiento que los agentes de los Arneses 030 (Contract & Mold),
+> 040 (Tactical Planning), 050 (Execution) y 060 (Validation) DEBEN respetar al generar o modificar
+> código. No es documentación: las reglas que aquí aparecen tienen enforcement en CI (el policía rompe
+> el build si se violan). Ante duda, la regla de esta sección prevalece.
+
+---
+
+## 1. Disciplina de capas (regla de dependencia, architecture_style §2.2)
+
+Las dependencias siempre apuntan HACIA ADENTRO. La estructura es:
+
+```
+backend/src/
+  domain/          # Entidades, value objects, reglas puras, PUERTOS (interfaces ABC)
+  application/     # Casos de uso; orquestan domain; definen DTOs de entrada/salida
+  infrastructure/  # Adaptadores: repos SQLAlchemy, auth JWT, gateway externo
+  interface/       # FastAPI: routers, schemas Pydantic (request/response), wiring DI
+```
+
+**Qué puede importar cada capa — REGLA INVIOLABLE:**
+
+| Capa | Puede importar de | NUNCA puede importar de |
+|------|-------------------|------------------------|
+| `domain` | (nadie — Python puro) | `application`, `infrastructure`, `interface`, `fastapi`, `sqlalchemy`, `pydantic` |
+| `application` | `domain` | `infrastructure`, `interface`, `fastapi`, `sqlalchemy` |
+| `infrastructure` | `domain`, `application` | `interface` |
+| `interface` | `domain`, `application`, `infrastructure` (solo DI) | — |
+
+**Composition root (UNICA excepcion):**
+El wiring de la inyeccion de dependencias vive en `src/interface/` (p. ej. `src/interface/deps.py`
+o `src/interface/container.py`). Ese modulo es el UNICO lugar donde `interface` toca
+`infrastructure` directamente — para inyectar el adaptador concreto en el puerto abstracto del dominio.
+Fuera de ese modulo, `interface` no debe conocer detalles de `infrastructure`.
+
+**Como el policia lo hace cumplir:**
+- `uv run lint-imports` (desde `backend/`) corre los contratos de import-linter en `pyproject.toml`
+  `[tool.importlinter]`. Si se viola cualquier contrato, exit != 0 → el build de CI falla (job `policy`).
+- Cualquier import ilegal bloquea el merge: no se puede bypassear salvo editar los contratos (requiere
+  revision explícita del arnés 020).
+
+---
+
+## 2. Estilo de representacion (3 capas, nunca mezclar)
+
+El dominio usa TRES representaciones separadas en tres capas distintas. Mezclarlas es una violacion.
+
+### 2.1 Entidades de dominio (dataclasses puras)
+- Viven en `src/domain/`.
+- Son **dataclasses puras** (`@dataclass`), sin herencia de Pydantic ni SQLAlchemy.
+- Contienen las reglas de negocio (métodos de dominio), value objects y las invariantes.
+- NO tienen campos `id` mapeados a columnas ORM, NO tienen decoradores de framework.
+
+```python
+# CORRECTO — domain/entities/reserva.py
+from dataclasses import dataclass
+from enum import Enum
+from uuid import UUID
+
+class EstadoReserva(Enum):
+    ACTIVA = "ACTIVA"
+    COMPLETADA = "COMPLETADA"
+    CANCELADA = "CANCELADA"
+
+@dataclass
+class Reserva:
+    id: UUID
+    apartamento_id: UUID
+    estado: EstadoReserva
+    # ... metodos de dominio que encapsulan las reglas de negocio
+    def cancelar(self) -> None:
+        if self.estado != EstadoReserva.ACTIVA:
+            raise ValueError("Solo se pueden cancelar reservas activas")
+        self.estado = EstadoReserva.CANCELADA
+```
+
+### 2.2 Modelos ORM (SQLAlchemy, solo en infrastructure)
+- Viven en `src/infrastructure/` (p. ej. `src/infrastructure/db/models.py`).
+- Hereda de `DeclarativeBase` de SQLAlchemy 2.x.
+- NO contiene lógica de negocio. NO se pasa a capas superiores.
+- El repositorio mapea ORM <-> entidad de dominio (mapeo explícito, D-G estricto).
+
+```python
+# CORRECTO — infrastructure/db/models.py
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import String, Enum as SAEnum
+import uuid
+
+class Base(DeclarativeBase): pass
+
+class ReservaORM(Base):
+    __tablename__ = "reservas"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    estado: Mapped[str] = mapped_column(SAEnum("ACTIVA","COMPLETADA","CANCELADA", name="estado_reserva"))
+    # ... columnas, sin logica de negocio
+```
+
+### 2.3 Schemas Pydantic (solo en interface)
+- Viven en `src/interface/` (p. ej. `src/interface/schemas/reserva.py`).
+- Son los contratos HTTP: request/response bodies de los endpoints FastAPI.
+- NO se pasan a `application` ni `domain`; el router los mapea a/desde DTOs/entidades.
+
+```python
+# CORRECTO — interface/schemas/reserva.py
+from pydantic import BaseModel
+from uuid import UUID
+
+class CrearReservaRequest(BaseModel):
+    apartamento_id: UUID
+    bloque_id: str
+
+class ReservaResponse(BaseModel):
+    id: UUID
+    estado: str
+```
+
+### 2.4 DTOs de application (opcionales — dataclasses o TypedDict)
+- Si `application` necesita un objeto de transferencia de datos propio, usa `dataclass` o `TypedDict`.
+- NO importa Pydantic en `application`.
+
+**Repositories confinados a infrastructure:**
+Los repositorios SQLAlchemy viven EXCLUSIVAMENTE en `src/infrastructure/`. Un caso de uso
+(`application`) recibe el repositorio por inyeccion de dependencias como un PORT (interfaz abstracta
+definida en `domain/ports/`), nunca como una clase concreta de SQLAlchemy.
+
+---
+
+## 3. Linea base de seguridad — 6 vectores (architecture_style §2.4)
+
+Estas reglas NO se pueden violar en ningún arnés. El CI las hace cumplir (jobs `security` y `lint`).
+
+### Vector 1 — SQL Injection (ANCLA D4)
+- SQL crudo (`sqlalchemy.text(...)`, f-strings o concatenacion de strings en queries) esta
+  **PROHIBIDO** en todo el backend EXCEPTO en el modulo firmado:
+  `backend/src/infrastructure/db/raw_sql_adapter.py`
+- La regla Ruff `S608` (hardcoded-sql-expression) bloquea cualquier SQL crudo fuera de ese archivo.
+- Para el CRUD normal, usar la ORM de SQLAlchemy 2.x (expresiones tipadas, nunca strings).
+- El `per-file-ignores` de pyproject.toml apunta SOLO a `raw_sql_adapter.py`; no amplies esa lista
+  sin revision del policía (requiere justificacion en el gate).
+
+```python
+# PROHIBIDO en cualquier capa excepto raw_sql_adapter.py:
+query = f"SELECT * FROM reservas WHERE id = {reserva_id}"  # S608 → falla el build
+
+# CORRECTO en infrastructure/db (ORM):
+stmt = select(ReservaORM).where(ReservaORM.id == reserva_id)
+
+# CORRECTO en raw_sql_adapter.py (parametrizado, nunca interpolado):
+result = await session.execute(text("SELECT id FROM reservas WHERE id = :rid"), {"rid": reserva_id})
+```
+
+### Vector 2 — Validacion de entrada
+- **Backend:** todo router de `interface` declara un schema Pydantic para request y response.
+  El dominio NUNCA recibe un `dict` crudo. El router valida antes de llamar al caso de uso.
+- **Frontend:** toda feature en `src/features/<feature>/` declara un schema Zod en su frontera
+  de formulario/API. NO se envian datos sin validar al backend.
+- El `domain` no recibe dicts; la `application` no recibe objetos Pydantic directamente
+  (el router hace la conversion antes de llamar al caso de uso).
+
+### Vector 3 — Gestion de secretos
+- **CERO secretos en el codigo fuente**: ni API keys, ni passwords, ni tokens JWT hardcodeados.
+- Toda la configuracion sensible va en `.env` (en `.gitignore`) y se consume via
+  `pydantic-settings` (`src/infrastructure/settings.py`).
+- El job CI `security` corre `gitleaks` (secret-scan). Si detecta un secreto, el build falla.
+- `.env.example` declara las variables sin valores reales (guia para el desarrollador).
+- NUNCA commitees un `.env` con valores reales.
+
+### Vector 4 — AuthN/Z (D-A: jwt_backend + magic_link_otp)
+- **Autenticacion:** JWT emitido por el backend (passlib/bcrypt + python-jose). El puerto de
+  identidad vive en `src/domain/ports/identity.py`; el adaptador en `src/infrastructure/auth/`.
+- **Autorizacion por rol/scope:** via `Depends()` de FastAPI, en la **capa de application** o en
+  los routers de `interface`, NUNCA solo en el frontend.
+- El frontend puede ocultar UI por rol, pero NUNCA puede ser la unica barrera de autorizacion.
+- El JWT contiene `role` y `apartment_id` en los claims. El backend los valida en cada request
+  protegido.
+- La autorización de "solo el dueño puede cancelar su reserva" vive en `application`,
+  verificando que el `apartment_id` del token coincide con el de la reserva.
+
+### Vector 5 — XSS / headers / CORS
+- **Frontend — dangerouslySetInnerHTML PROHIBIDO.** No usar `dangerouslySetInnerHTML` en ningun
+  componente React. Si el contenido viene del servidor y puede contener HTML, sanitizarlo primero
+  con DOMPurify o equivalente (y documentar el caso).
+- **Security headers:** `frontend/next.config.ts` declara headers restrictivos para todas las rutas
+  (X-Frame-Options, X-Content-Type-Options, Strict-Transport-Security, CSP, etc.).
+- **CORS backend:** FastAPI declara `CORSMiddleware` con `allow_origins` explicito (NUNCA `["*"]`
+  en produccion). El origen permitido se configura via `pydantic-settings` (settings.allowed_origin).
+- Los arneses 030/050 añaden `CORSMiddleware` a la app factory (`src/interface/main.py`) con la
+  configuracion de settings.
+
+### Vector 6 — Higiene de dependencias
+- **Lockfiles commiteados:** `backend/uv.lock` y `frontend/package-lock.json` SIEMPRE commiteados.
+  Nunca borrarlos ni añadirlos a `.gitignore`.
+- **`pip-audit`** y **`npm audit`** corren en el job CI `security`. Si detectan CVE de severidad
+  HIGH o CRITICAL en dependencias directas, el build falla.
+- **`deptry`** corre en el job CI `security` para detectar dependencias declaradas-no-usadas o
+  usadas-no-declaradas. Mantener el `pyproject.toml` limpio.
+- La CVE moderate de `postcss@8.4.31` (interna de Next.js 15.5.19) esta anotada y en tracking;
+  se resolvera con el primer patch de Next.js 15 que la corrija — no es accionable hoy.
+
+---
+
+## 4. Como el policía y el CI hacen cumplir todo esto
+
+El CI esta en `.github/workflows/ci.yml`. Cinco jobs, todos sin `continue-on-error` (rompen el build).
+
+| Job | Comando(s) | Que verifica |
+|-----|-----------|--------------|
+| `lint` | `uv run ruff check src/` (backend) + `npm run lint` (frontend) | Estilo, S608 anti-SQLi, otras reglas Bandit |
+| `type-check` | `uv run mypy src/` (backend) + `npx tsc --noEmit` (frontend) | Tipos Python + TypeScript strict |
+| `policy` | `uv run lint-imports` (backend) + `npx depcruise src app` (frontend) | Contratos de capas (import-linter) + fronteras de features (dep-cruiser) |
+| `security` | `pip-audit` + `npm audit` + `gitleaks detect` + `uv run deptry .` | Secretos, CVEs, deps huerfanas |
+| `test` | `uv run pytest` (backend) | Unidad dominio + integracion API (E2E Playwright en Arnés 060) |
+
+**Comandos locales (para verificar antes de push):**
+```bash
+# Desde backend/:
+uv run ruff check src/          # lint + S608
+uv run lint-imports              # policía de capas
+uv run mypy src/                 # tipos
+
+# Desde frontend/:
+npx depcruise src app --config .dependency-cruiser.cjs  # fronteras features
+npx tsc --noEmit                  # tipos TS
+
+# Desde raiz/:
+# (el job CI corre pip-audit desde backend/ y npm audit desde frontend/)
+```
+
+**Regla de oro:** si cualquiera de estos comandos falla localmente, el PR no pasará CI.
+Corrige la violacion antes de hacer push — no suprimas reglas sin revision del arnés 020.
+
+---
+
+## 5. Frontend — estructura por features
+
+```
+frontend/
+  app/              # App Router (React Server Components por defecto)
+  src/
+    features/
+      calendario/   # Co-locacion: components, hooks, api-client, schemas Zod, tipos
+      reserva/
+      mis-reservas/
+      admin/
+    components/ui/  # Primitivos shadcn/ui (ciegos al negocio)
+    lib/            # http-client, query-client, utilidades compartidas
+```
+
+**Reglas de importacion frontend (dependency-cruiser las hace cumplir):**
+- Una feature NO importa de otra feature. Si dos features comparten algo, extraerlo a `src/lib/`.
+- `src/components/ui/` NO importa de `src/features/`. La dependencia es unidireccional:
+  feature -> ui, NUNCA al reves.
+- `dangerouslySetInnerHTML` PROHIBIDO (vector 5).
+
+**Validacion Zod en features:** cada feature declara su schema Zod para los formularios y para
+tipar las respuestas del API. El schema Zod debe reflejar la forma del schema Pydantic del backend
+(tipado punta a punta via OpenAPI codegen en Arnés 030).
+
+---
+
+## 6. Convenciones de datos (architecture_style §5)
+
+- **Claves primarias:** UUIDv7 via `uuidv7()` nativo de PostgreSQL 18 (D-H).
+- **Dinero:** `NUMERIC` o entero en unidades mínimas, NUNCA `float`.
+- **Tiempo:** `timestamptz` para `created_at`/`updated_at`.
+- **Nombres:** `snake_case` en DB y Python; `camelCase` en TypeScript.
+- **FKs:** siempre con constraint `FOREIGN KEY`.
+- **Enums:** tabla de lookup en DB (no `ENUM` nativo de Postgres, mas migrable).
+- **Soft-delete:** `deleted_at` solo donde el negocio lo requiera explicitamente.
+- **Migraciones Alembic:** una por cambio; NUNCA editar una ya aplicada.
+  Revisar el autogenerate antes de aplicar (no confiar a ciegas).
+
+---
+
+## 7. Prohibiciones absolutas (cualquier agente, cualquier arnes)
+
+1. NO mover la logica de negocio fuera de `domain/` o `application/`.
+2. NO importar FastAPI o SQLAlchemy en `domain/` o en `application/`.
+3. NO escribir SQL crudo fuera de `src/infrastructure/db/raw_sql_adapter.py`.
+4. NO hardcodear secretos, tokens ni credenciales en el codigo.
+5. NO usar `dangerouslySetInnerHTML` en el frontend.
+6. NO quitar lockfiles (`uv.lock`, `package-lock.json`) del repositorio.
+7. NO autorizar acciones de negocio solo en el frontend (siempre verificar en backend).
+8. NO saltarse los contratos del policía sin revision del Arnés 020 (rework explícito).

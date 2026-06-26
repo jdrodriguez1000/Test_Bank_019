@@ -1,0 +1,47 @@
+# docker-compose.yml — Entorno de desarrollo local
+# Stack efectivo firmado CP-01g: PostgreSQL 18.4 + backend (FastAPI)
+# Descartados (E4, dropped[]): Redis, pgvector, FTS
+# Paridad dev/CI: misma imagen Postgres en ambos entornos (vector 6 §2.4)
+
+services:
+  db:
+    image: postgres:18.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: reservas_dev
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres   # Solo para dev local; en CI/prod viene de secretos
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/reservas_dev
+      JWT_SECRET_KEY: dev-secret-change-in-production
+      APP_ENV: development
+      ALLOWED_ORIGINS: '["http://localhost:3000"]'
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/src:/app/src   # Recarga en caliente (dev)
+
+  # frontend: se ejecuta con `npm run dev` en local (no en compose por defecto)
+  # Para CI, el build Next.js corre en su propio job; no necesita DB.
+
+volumes:
+  postgres_data:
+    driver: local

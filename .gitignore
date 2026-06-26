@@ -1,1 +1,66 @@
+# .gitignore — Reservas Sala Comunitaria
+# Stack efectivo: Python/FastAPI + Next.js/TS + PostgreSQL (sin Redis)
+# Regla T-057: todo artefacto de build/install va aquí (no en el árbol versionado)
+
+# ── Entorno / secretos ───────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Python / uv ─────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.venv*/
+venv/
+env/
+ENV/
+*.egg-info/
+dist/
+build/
+.eggs/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.dmypy.json
+dmypy.json
+*.pyo
+*.pyd
+*.so
+pip-wheel-metadata/
+.installed.cfg
+*.egg
+
+# ── Node / Next.js / TypeScript ──────────────────────────────────────────────
+node_modules/
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+coverage/
+.turbo/
+playwright-report/
+test-results/
+.playwright/
+.cache/
+
+# ── Tooling / IDE / SO ───────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*.log
+logs/
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# ── Claude / CADEN runtime (no es fuente del producto) ───────────────────────
 .claude/settings.local.json

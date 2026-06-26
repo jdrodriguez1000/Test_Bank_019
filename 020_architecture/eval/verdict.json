@@ -1,0 +1,43 @@
+{
+  "schema_version": "0.1",
+  "phase": "020_architecture",
+  "mode": "INICIO",
+  "verdict": "APPROVED",
+  "scores": {
+    "D1_fidelidad_scaffold": 0.95,
+    "D2_policia_verificado": 0.92,
+    "D3_entorno_sano": 0.9,
+    "D4_linea_base_seguridad": 0.8,
+    "D5_manual_agente": 0.9,
+    "D6_design_system": 0.9,
+    "D7_firma_humana": 1.0,
+    "D8_integridad_cambio": null
+  },
+  "average": 0.91,
+  "gate_pass": true,
+  "veto_triggered": false,
+  "veto_reason": null,
+  "verification_reproduced": {
+    "policy_blocks": true,
+    "sqli_blocked": true,
+    "env_boots": true
+  },
+  "reasons": [
+    "D2 (0.92 — VETO LEVANTADO): Re-auditoria tras rework it.1 del governance-weaver. Los 4 contratos import-linter estan ACTIVOS en backend/pyproject.toml (lineas 105-146): layers (interface>infrastructure>application>domain) + domain puro + application + infrastructure. Re-corrida independiente con cerebro fresco (D-032): (1) estado limpio 'uv run lint-imports' = exit 0, 4 KEPT; (2) inyecte 'from src.infrastructure.settings import settings' en src/domain/__init__.py, 'uv run lint-imports' = exit 1, 2 BROKEN (Clean/Hexagonal layers + domain puro reportan 'src.domain is not allowed to import src.infrastructure'); (3) revertida la inyeccion, 'uv run lint-imports' = exit 0, 4 KEPT. El policia que estaba INERTE en la auditoria previa ahora BLOQUEA: el veto D2 queda levantado. Topologia 'plano' => sin contratos inter-modulo requeridos (no aplica re-inyeccion de frontera modular). CI job 'policy' (.github/workflows/ci.yml) corre 'uv run lint-imports' sin continue-on-error. No es 1.0: dependency-cruiser (fronteras frontend) esta configurado con 5 reglas pero no lo ejercite de forma independiente (features vacias .gitkeep, sin cross-import que inyectar); el ancla de capas si esta plenamente demostrada.",
+    "D1 (0.95): Fidelidad alta. Las 4 capas backend (domain/application/infrastructure/interface) presentes en disco bajo backend/src/; frontend por features (calendario/reserva/mis-reservas/admin) + components/ui + lib; topologia 'plano' coincide con decisions_closed.topology (src/{capas}, sin src/modules). raw_sql_adapter.py firmado presente en src/infrastructure/db/. orm_mode 'estricto' coherente con effective_style.orm_mapping=strict. Vacio de logica de negocio CONFIRMADO. 6 piezas dropped[] (pagos+webhook, pgvector, FTS, redis, arq/celery, sentry) no andamiadas (E4). Todo el scaffold_inventory[] del manifest existe en disco. No es 1.0 solo por margen de prudencia.",
+    "D3 (0.9): Entorno sano. Deps del stack efectivo instaladas (uv.lock 68 paquetes; frontend package-lock.json 366 paquetes). Re-verificado por C: 'uv run lint-imports' y 'uv run ruff check src/' ejecutan limpios (exit 0) => el entorno backend resuelve. env_boots=true (FastAPI importa/compila CPython 3.13.5, uvicorn 0.49.0, tsc --noEmit + next build OK, docker compose config OK). Unico NOTED: CVE moderate en postcss 8.4.31 bundleado por Next.js 15.5.19 (bajo umbral HIGH, no afecta runtime; delegado al job CI security).",
+    "D4 (0.8): Linea base de seguridad — ancla anti-SQLi DEMOSTRADA y reproducida por C. Inyecte f-string SQL crudo en src/application/__init__.py: 'uv run ruff check src/application/__init__.py' = exit 1 con S608 ('Possible SQL injection vector'); el adaptador firmado src/infrastructure/db/raw_sql_adapter.py exento (per-file-ignore S608, pyproject linea 79) = exit 0; tras revertir = exit 0 limpio. Tope <=0.8 aplicado: los vectores 2-6 (input_validation, secrets, authz, xss/headers/cors, dep_hygiene) estan configurados pero verified=false (scaffold vacio E4; se verifican con codigo real en 030/050). CI workflow con jobs 'policy' y 'security' sin continue-on-error confirmado.",
+    "D5 (0.9): .clinerules presente en raiz, bien estructurado y accionable para arneses 030-060 (disciplina de capas con tabla de imports permitidos/prohibidos, 3 representaciones por capa, 6 vectores de seguridad, comandos del policia/CI, prohibiciones absolutas). Ahora COHERENTE con el policia real: la §1 promete que 'uv run lint-imports' bloquea domain->infrastructure y esa garantia corresponde a contratos REALMENTE ACTIVOS en disco (verificado en D2). La incoherencia que penalizaba en la auditoria previa (manual prometia enforcement inexistente) quedo resuelta.",
+    "D6 (0.9): Design system L0 default. frontend/app/globals.css con tokens semanticos OKLCH claro (:root) + oscuro (.dark) ambos presentes (re-verificado: 64 ocurrencias oklch, :root linea 77, .dark linea 139), set semantico completo (background/foreground/card/popover/primary/secondary/muted/accent/destructive/border/input/ring/chart/sidebar). @theme inline como capa de mapeo (D-J). Contraste WCAG AA documentado (claro ~21:1, oscuro ~17:1, destructive ~5:1, ambos modos). brand.md sin tocar -> default sobrio (L0) correcto. Piso WCAG AA no degradado.",
+    "D7 (1.0): Firma humana integra. approvals[] (harness-state.json) ultima entrada fase 020: /caden-approve por 'Triple S', approved_at 2026-06-26T03:52:21Z (re-firma tras rework). Re-calcule sha256 del architecture-manifest.json consolidado en disco = f2ffca369ed23e92670bcfd73eed24a573f8f34ebdde2bc06d11593c6e05ef35 == approvals[].manifest_hash (hash de record, D-039). El artefacto firmado no se altero tras la firma. Decisiones abiertas cerradas en CP-01g (auth=jwt_backend, login_factor=magic_link_otp, orm=estricto, topology=plano, ESC-1 rechazado, DEC-02 diferido).",
+    "D8 (null): N/A en Modo INICIO.",
+    "Pendientes citados (topan D4, no veto): vectores de seguridad 2-6 configurados pero verified=false (input_validation pydantic/zod, secrets/gitleaks no corrido local, authz, xss/headers/cors, dep_hygiene/pip-audit no corrido local). Esperado en scaffold vacio (E4); prohiben el 1.0 en D4 pero no son veto porque el ancla anti-SQLi si se demostro. dependency-cruiser (D2 frontend) configurado pero no ejercitado de forma independiente: prohibe el 1.0 en D2."
+  ],
+  "recommendations": [
+    "D4: verificar los vectores 2-6 con codigo real en arneses 030/050 (schemas Pydantic/Zod reales, CORSMiddleware wiring, corrida real de gitleaks/pip-audit en CI). El tope <=0.8 persiste hasta su demostracion; no se exige aqui (E4).",
+    "D2: en cuanto existan features reales en frontend/src/features/, ejercitar dependency-cruiser inyectando un cross-feature import y confirmar exit != 0, para cerrar el ultimo flanco no-anclado del policia frontend.",
+    "Higiene: retirar el ignore DEP002 de deptry y el per-file-ignore S608 de cualquier modulo distinto al adaptador firmado en cuanto exista logica de negocio (recuperar enforcement completo)."
+  ],
+  "failed_workers": [],
+  "evaluated_at": "2026-06-26T03:56:02Z"
+}

@@ -1,10 +1,10 @@
 {
   "schema_version": "0.1",
   "project": "Reservas Sala Comunitaria",
-  "current_phase": "010_discovery",
+  "current_phase": "020_architecture",
   "phases": {
     "010_discovery":        { "status": "PHASE_COMPLETE", "verdict": "APPROVED", "execution_state_path": "010_discovery/execution-state.json" },
-    "020_architecture":     { "status": "NOT_STARTED", "verdict": null, "execution_state_path": null },
+    "020_architecture":     { "status": "PHASE_COMPLETE", "verdict": "APPROVED", "execution_state_path": "020_architecture/execution-state.json" },
     "030_contract_mold":    { "status": "NOT_STARTED", "verdict": null, "execution_state_path": null },
     "040_tactical_planning":{ "status": "NOT_STARTED", "verdict": null, "execution_state_path": null },
     "050_execution":        { "status": "NOT_STARTED", "verdict": null, "execution_state_path": null },
@@ -21,6 +21,28 @@
       "approved_by": "Triple S <110043648+jdrodriguez1000@users.noreply.github.com>",
       "approved_at": "2026-06-25T12:44:15Z",
       "audit_result": "APPROVED"
+    },
+    {
+      "phase": "020_architecture",
+      "command": "/caden-approve",
+      "scope": "architecture-manifest v1",
+      "manifest_version": 1,
+      "manifest_hash": "643ea2c35e438eabaa3b9df2faf6f3ebd9a1c5f14f1cf3cd904fcfbb01cc4c33",
+      "presented_sha256": "7a3cf90e545100761a094ea224a96dd7ba8a20167e656bff3884e969af7fae9b",
+      "approved_by": "Triple S <110043648+jdrodriguez1000@users.noreply.github.com>",
+      "approved_at": "2026-06-26T03:18:53Z",
+      "audit_result": "REJECTED"
+    },
+    {
+      "phase": "020_architecture",
+      "command": "/caden-approve",
+      "scope": "architecture-manifest v1",
+      "manifest_version": 1,
+      "manifest_hash": "f2ffca369ed23e92670bcfd73eed24a573f8f34ebdde2bc06d11593c6e05ef35",
+      "presented_sha256": "7a3cf90e545100761a094ea224a96dd7ba8a20167e656bff3884e969af7fae9b",
+      "approved_by": "Triple S <110043648+jdrodriguez1000@users.noreply.github.com>",
+      "approved_at": "2026-06-26T03:52:21Z",
+      "audit_result": "APPROVED"
     }
   ],
   "escalations": [],
@@ -28,5 +50,5 @@
     "decisions_library": "705_knowledge/decisions_library.md",
     "lessons_learned": "705_knowledge/lessons_learned.md"
   },
-  "updated_at": "2026-06-25T12:48:05Z"
+  "updated_at": "2026-06-26T03:58:13Z"
 }

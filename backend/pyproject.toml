@@ -1,0 +1,162 @@
+# pyproject.toml — Backend de Reservas Sala Comunitaria
+# Gestionado por uv (https://github.com/astral-sh/uv)
+# Stack efectivo firmado en CP-01g · 2026-06-25
+
+[project]
+name = "reservas-sala-comunitaria"
+version = "0.1.0"
+description = "Sistema de reservas de sala comunitaria — backend (Clean/Hexagonal)"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    # HTTP / ASGI
+    "fastapi==0.137.1",
+    "uvicorn[standard]==0.49.0",
+    # ORM / migraciones
+    "sqlalchemy==2.0.51",
+    "alembic==1.18.4",
+    # Validación / settings
+    "pydantic==2.13.4",
+    "pydantic-settings==2.14.2",
+    # Auth (jwt_backend + magic_link_otp) — D-A firmado
+    "passlib[bcrypt]==1.7.4",
+    "python-jose[cryptography]==3.3.0",
+    # Observabilidad
+    "structlog==26.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    # Testing
+    "pytest==9.1.0",
+    "httpx==0.28.1",
+    "pytest-asyncio",
+    "anyio[trio]",
+    # E2E (Playwright Python — Arnés 060)
+    "playwright==1.60.0",
+    # Lint / format
+    "ruff==0.15.18",
+    # Type-check
+    "mypy==2.1.0",
+    # Gobernanza de arquitectura (policía — governance-weaver los configura)
+    "import-linter==2.11",
+    "deptry==0.25.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+# ---------------------------------------------------------------------------
+# Ruff — lint + format (policía: contratos los redacta governance-weaver)
+# ---------------------------------------------------------------------------
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # flake8-bugbear
+    "S",        # flake8-bandit (incluye S608 anti-SQLi — vector 1 §2.4)
+    "UP",       # pyupgrade
+    "C90",      # mccabe complexity
+]
+ignore = [
+    "S101",     # assert en tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+# S608 (hardcoded-sql-expression) SOLO permitido en el adaptador firmado — vector 1 §2.4
+# Módulo firmado: src/infrastructure/db/raw_sql_adapter.py
+# Cualquier otro módulo que contenga SQL crudo queda bloqueado por S608.
+"src/infrastructure/db/raw_sql_adapter.py" = ["S608"]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+# ---------------------------------------------------------------------------
+# mypy — type-check (configuración esqueleto; governance-weaver puede ampliar)
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.13"
+strict = true
+ignore_missing_imports = true
+exclude = ["alembic/", "tests/"]
+
+# ---------------------------------------------------------------------------
+# import-linter — policía de capas (contratos CP-03, governance-weaver)
+# Traduce architecture_style.md §2.2: dependencia hacia adentro.
+# ---------------------------------------------------------------------------
+[tool.importlinter]
+root_package = "src"
+include_external_packages = true
+
+# Contrato 1: Regla de capas — dependencia hacia adentro (interface > infrastructure > application > domain).
+# Cada capa puede importar las que están debajo en la lista; NUNCA las que están encima.
+[[tool.importlinter.contracts]]
+name = "Clean/Hexagonal layers (dependencia hacia adentro)"
+type = "layers"
+layers = [
+    "src.interface",
+    "src.infrastructure",
+    "src.application",
+    "src.domain",
+]
+
+# Contrato 2: El dominio es puro — no conoce ninguna otra capa ni frameworks externos.
+[[tool.importlinter.contracts]]
+name = "domain puro (sin frameworks ni capas externas)"
+type = "forbidden"
+source_modules = ["src.domain"]
+forbidden_modules = [
+    "src.application",
+    "src.infrastructure",
+    "src.interface",
+    "fastapi",
+    "sqlalchemy",
+    "pydantic",
+]
+
+# Contrato 3: La aplicación orquesta el dominio; no conoce infraestructura, interface ni frameworks de borde.
+[[tool.importlinter.contracts]]
+name = "application sin infraestructura/interface ni frameworks"
+type = "forbidden"
+source_modules = ["src.application"]
+forbidden_modules = [
+    "src.infrastructure",
+    "src.interface",
+    "fastapi",
+    "sqlalchemy",
+]
+
+# Contrato 4: La infraestructura implementa puertos; no depende de la capa de entrega.
+[[tool.importlinter.contracts]]
+name = "infrastructure no depende de interface"
+type = "forbidden"
+source_modules = ["src.infrastructure"]
+forbidden_modules = ["src.interface"]
+
+# ---------------------------------------------------------------------------
+# deptry — higiene de dependencias (vector 6 §2.4)
+# DEP002 (declaradas-no-usadas) se ignora en el scaffold vacio: las deps SI son necesarias
+# y se usan en los arneses 030/050 cuando se añade la logica de negocio (E4).
+# En cuanto exista codigo real, eliminar el ignore para recuperar el enforcement completo.
+# ---------------------------------------------------------------------------
+[tool.deptry]
+ignore = ["DEP002"]
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

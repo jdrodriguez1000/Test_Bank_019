@@ -1,0 +1,256 @@
+# .github/workflows/ci.yml — Pipeline de CI
+# Dueno: governance-weaver (D-040 / T-049, Arnés 020, CP-03)
+# Proyecto: Reservas Sala Comunitaria
+#
+# Cinco jobs. Todos sin continue-on-error — una violacion ROMPE EL BUILD.
+# Jobs "policy" y "security" son la materialización de la gobernanza verificable (§1.5 architecture_style).
+#
+# Nota (D-026): este workflow es un archivo en el repo; no requiere gh ni remoto para existir.
+# Los comandos individuales de cada job se han verificado localmente (ver policy_verification.md §2/§3).
+
+name: CI
+
+on:
+  push:
+    branches: ["main", "develop", "feature/**"]
+  pull_request:
+    branches: ["main", "develop"]
+
+env:
+  PYTHON_VERSION: "3.13"
+  NODE_VERSION: "22"
+  UV_VERSION: "0.11.21"
+
+jobs:
+  # ── Job 1: lint ─────────────────────────────────────────────────────────────
+  # Ruff (incluyendo reglas S/Bandit, S608 anti-SQLi) + ESLint frontend.
+  # Sin continue-on-error: una violation de Ruff S608 fuera del adaptador firmado rompe aqui.
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Setup Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --frozen --extra dev
+
+      - name: Ruff check (backend — incl. S608 anti-SQLi, vector 1 §2.4)
+        working-directory: backend
+        run: uv run ruff check src/ tests/
+
+      - name: Ruff format check (backend)
+        working-directory: backend
+        run: uv run ruff format --check src/ tests/
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
+
+      - name: ESLint (frontend — incl. regla anti-dangerouslySetInnerHTML, vector 5 §2.4)
+        working-directory: frontend
+        run: npm run lint
+
+  # ── Job 2: type-check ────────────────────────────────────────────────────────
+  # mypy (backend strict) + tsc --noEmit (frontend strict).
+  type-check:
+    name: Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Setup Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --frozen --extra dev
+
+      - name: mypy (backend — strict mode)
+        working-directory: backend
+        run: uv run mypy src/
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
+
+      - name: tsc --noEmit (frontend — strict TypeScript)
+        working-directory: frontend
+        run: npx tsc --noEmit
+
+  # ── Job 3: policy (ANCLA D2 — policia de capas) ──────────────────────────────
+  # import-linter (backend capas Clean/Hexagonal) + dependency-cruiser (frontend features).
+  # SIN continue-on-error. Cierra T-049.
+  # Una violacion de capa (domain importando infrastructure, cross-feature, etc.) ROMPE EL BUILD.
+  policy:
+    name: Policy (Architecture Police)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Setup Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --frozen --extra dev
+
+      - name: lint-imports — contratos de capas (architecture_style §2.2)
+        working-directory: backend
+        run: uv run lint-imports
+        # Contratos en pyproject.toml [tool.importlinter]:
+        # - layers: interface > infrastructure > application > domain
+        # - domain puro (sin fastapi/sqlalchemy/pydantic)
+        # - application sin infrastructure/interface
+        # - infrastructure no depende de interface
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
+
+      - name: dependency-cruiser — fronteras de features (architecture_style §3)
+        working-directory: frontend
+        run: npx depcruise src app --config .dependency-cruiser.cjs
+        # Reglas en .dependency-cruiser.cjs:
+        # - no-cross-feature: features aisladas entre si
+        # - ui-no-features: components/ui ciego al negocio
+        # - no-circular: sin ciclos de dependencias
+
+  # ── Job 4: security (ANCLA D4 + vectores 3/6) ───────────────────────────────
+  # pip-audit + npm audit + secret-scan (gitleaks) + deptry.
+  # SIN continue-on-error. Vectores de seguridad §2.4.
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # gitleaks necesita el historial completo
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Setup Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --frozen --extra dev
+
+      - name: pip-audit — CVEs en dependencias Python (vector 6 §2.4)
+        working-directory: backend
+        run: |
+          uv pip install pip-audit
+          uv run pip-audit --requirement <(uv export --no-hashes --no-dev) --strict
+        # --strict: sale con exit != 0 si hay CVEs conocidas
+
+      - name: deptry — deps declaradas/usadas (vector 6 §2.4)
+        working-directory: backend
+        run: uv run deptry .
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
+
+      - name: npm audit — CVEs en dependencias Node (vector 6 §2.4)
+        working-directory: frontend
+        # audit-level=high: solo falla ante CVEs HIGH/CRITICAL (la moderate de postcss 8.4.31
+        # interna de Next.js 15 esta anotada en scaffold_report §2 y no es accionable aun).
+        run: npm audit --audit-level=high
+
+      - name: Secret scan — gitleaks (vector 3 §2.4)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}  # necesario para repos privados en org
+
+  # ── Job 5: test ──────────────────────────────────────────────────────────────
+  # pytest (backend). E2E Playwright se añade en ramas de validacion (Arnés 060).
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: reservas_test
+          POSTGRES_USER: reservas
+          POSTGRES_PASSWORD: reservas_test_pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Setup Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --frozen --extra dev
+
+      - name: pytest (backend — dominio + integracion API)
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://reservas:reservas_test_pw@localhost:5432/reservas_test
+          APP_ENV: test
+          SECRET_KEY: ci-test-secret-key-not-real
+        run: uv run pytest tests/ -v --tb=short
+        # E2E Playwright (Arnés 060) se añade como job separado en ramas de validacion.
